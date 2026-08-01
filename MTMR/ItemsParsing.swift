@@ -709,6 +709,7 @@ enum GeneralParameter {
     case background(_: NSColor)
     case title(_: String)
     case matchAppId(_: String)
+    case matchDirectory(_: String)
 }
 
 struct GeneralParameters: Decodable {
@@ -722,6 +723,7 @@ struct GeneralParameters: Decodable {
         case background
         case title
         case matchAppId
+        case matchDirectory
     }
 
     init(from decoder: Decoder) throws {
@@ -753,6 +755,10 @@ struct GeneralParameters: Decodable {
 
         if let matchAppId = try container.decodeIfPresent(String.self, forKey: .matchAppId) {
             result[.matchAppId] = .matchAppId(matchAppId)
+        }
+
+        if let matchDirectory = try container.decodeIfPresent(String.self, forKey: .matchDirectory) {
+            result[.matchDirectory] = .matchDirectory(matchDirectory)
         }
 
         parameters = result

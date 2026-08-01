@@ -96,6 +96,36 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
         return NSWorkspace.shared.frontmostApplication?.bundleIdentifier
     }
 
+    // Backs the `matchDirectory` general parameter; kept in sync by a
+    // file-watcher on `.terminal_cwd`, written by a shell hook.
+    var currentTerminalDirectory: String = ""
+    private var terminalDirectorySource: DispatchSourceFileSystemObject?
+
+    func setupTerminalDirectoryWatcher() {
+        let path = appSupportDirectory.appending("/.terminal_cwd")
+        if !FileManager.default.fileExists(atPath: path) {
+            FileManager.default.createFile(atPath: path, contents: nil)
+        }
+
+        currentTerminalDirectory = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+
+        let fd = open(path, O_EVTONLY)
+        guard fd >= 0 else { return }
+
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: .write, queue: DispatchQueue(label: "TerminalDirectoryChanged"))
+        source.setEventHandler(handler: { [weak self] in
+            let newValue = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+            DispatchQueue.main.async {
+                guard let self = self, newValue != self.currentTerminalDirectory else { return }
+                self.currentTerminalDirectory = newValue
+                self.prepareTouchBar()
+            }
+        })
+        source.setCancelHandler(handler: { close(fd) })
+        source.resume()
+        terminalDirectorySource = source
+    }
+
     private override init() {
         super.init()
         SupportedTypesHolder.sharedInstance.register(
@@ -136,6 +166,7 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
         }
 
         blacklistAppIdentifiers = AppSettings.blacklistedAppIds
+        setupTerminalDirectoryWatcher()
 
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(activeApplicationChanged), name: NSWorkspace.didLaunchApplicationNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(activeApplicationChanged), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
@@ -298,6 +329,14 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
                     if regex.firstMatch(in: frontApp, range: range) == nil {
                         show = false
                     }
+                }
+            }
+
+            if case let .matchDirectory(regexString)? = definition.additionalParameters[.matchDirectory] {
+                let regex = try! NSRegularExpression(pattern: regexString)
+                let range = NSRange(location: 0, length: currentTerminalDirectory.count)
+                if currentTerminalDirectory.isEmpty || regex.firstMatch(in: currentTerminalDirectory, range: range) == nil {
+                    show = false
                 }
             }
 
