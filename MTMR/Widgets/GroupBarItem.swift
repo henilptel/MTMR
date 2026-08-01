@@ -9,7 +9,6 @@ import Cocoa
 
 class GroupBarItem: NSPopoverTouchBarItem, NSTouchBarDelegate {
     var jsonItems: [BarItemDefinition]
-    var closeButtonWidth: CGFloat
 
     var itemDefinitions: [NSTouchBarItem.Identifier: BarItemDefinition] = [:]
     var items: [NSTouchBarItem.Identifier: NSTouchBarItem] = [:]
@@ -20,9 +19,8 @@ class GroupBarItem: NSPopoverTouchBarItem, NSTouchBarDelegate {
     var scrollArea: NSCustomTouchBarItem?
     var centerScrollArea = NSTouchBarItem.Identifier("com.toxblh.mtmr.scrollArea.".appending(UUID().uuidString))
 
-    init(identifier: NSTouchBarItem.Identifier, items: [BarItemDefinition], closeButtonWidth: CGFloat = 30) {
+    init(identifier: NSTouchBarItem.Identifier, items: [BarItemDefinition]) {
         jsonItems = items
-        self.closeButtonWidth = closeButtonWidth
         super.init(identifier: identifier)
         popoverTouchBar.delegate = self
     }
@@ -50,21 +48,6 @@ class GroupBarItem: NSPopoverTouchBarItem, NSTouchBarDelegate {
         centerScrollArea = NSTouchBarItem.Identifier("com.toxblh.mtmr.scrollArea.".appending(UUID().uuidString))
         scrollArea = ScrollViewItem(identifier: centerScrollArea, items: centerItems)
 
-        // Mirrors BookmarksBarItem's close button — without an explicit way
-        // back, a group has no exit at all once expanded (unlike a plain
-        // NSPopoverTouchBarItem, this class bypasses AppKit's own popover
-        // dismissal by driving TouchBarController.shared.touchBar directly).
-        let closeIdentifier = NSTouchBarItem.Identifier("com.toxblh.mtmr.group.close.".appending(UUID().uuidString))
-        let closeButton = CustomButtonTouchBarItem(identifier: closeIdentifier, title: "")
-        closeButton.image = NSImage(named: NSImage.stopProgressFreestandingTemplateName)
-        closeButton.actions.append(ItemAction(trigger: .singleTap, {
-            TouchBarController.shared.touchBar.delegate = TouchBarController.shared
-            TouchBarController.shared.touchBar.defaultItemIdentifiers = [TouchBarController.shared.basicViewIdentifier]
-        }))
-        closeButton.setWidth(value: closeButtonWidth)
-        items[closeIdentifier] = closeButton
-        rightIdentifiers.append(closeIdentifier)
-
         TouchBarController.shared.touchBar.delegate = self
         TouchBarController.shared.touchBar.defaultItemIdentifiers = []
         TouchBarController.shared.touchBar.defaultItemIdentifiers = leftIdentifiers + [centerScrollArea] + rightIdentifiers
@@ -79,9 +62,6 @@ class GroupBarItem: NSPopoverTouchBarItem, NSTouchBarDelegate {
     func touchBar(_: NSTouchBar, makeItemForIdentifier identifier: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
         if identifier == centerScrollArea {
             return scrollArea
-        }
-        if identifier.rawValue.hasPrefix("com.toxblh.mtmr.group.close.") {
-            return items[identifier]
         }
 
         guard let item = self.items[identifier],
