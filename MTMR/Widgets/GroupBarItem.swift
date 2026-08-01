@@ -9,6 +9,7 @@ import Cocoa
 
 class GroupBarItem: NSPopoverTouchBarItem, NSTouchBarDelegate {
     var jsonItems: [BarItemDefinition]
+    var closeButtonWidth: CGFloat
 
     var itemDefinitions: [NSTouchBarItem.Identifier: BarItemDefinition] = [:]
     var items: [NSTouchBarItem.Identifier: NSTouchBarItem] = [:]
@@ -19,8 +20,9 @@ class GroupBarItem: NSPopoverTouchBarItem, NSTouchBarDelegate {
     var scrollArea: NSCustomTouchBarItem?
     var centerScrollArea = NSTouchBarItem.Identifier("com.toxblh.mtmr.scrollArea.".appending(UUID().uuidString))
 
-    init(identifier: NSTouchBarItem.Identifier, items: [BarItemDefinition]) {
+    init(identifier: NSTouchBarItem.Identifier, items: [BarItemDefinition], closeButtonWidth: CGFloat = 30) {
         jsonItems = items
+        self.closeButtonWidth = closeButtonWidth
         super.init(identifier: identifier)
         popoverTouchBar.delegate = self
     }
@@ -59,6 +61,7 @@ class GroupBarItem: NSPopoverTouchBarItem, NSTouchBarDelegate {
             TouchBarController.shared.touchBar.delegate = TouchBarController.shared
             TouchBarController.shared.touchBar.defaultItemIdentifiers = [TouchBarController.shared.basicViewIdentifier]
         }))
+        closeButton.setWidth(value: closeButtonWidth)
         items[closeIdentifier] = closeButton
         rightIdentifiers.append(closeIdentifier)
 

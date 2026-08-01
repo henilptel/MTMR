@@ -270,7 +270,7 @@ enum ItemType: Decodable {
     case currency(interval: Double, from: String, to: String, full: Bool)
     case inputsource
     case music(interval: Double, disableMarquee: Bool)
-    case group(items: [BarItemDefinition])
+    case group(items: [BarItemDefinition], closeButtonWidth: Double)
     case dynamicBookmarks(source: SourceProtocol, openInApp: String?)
     case clipboardPreview(hideAfter: Double, maxChars: Int)
     case nightShift
@@ -299,6 +299,7 @@ enum ItemType: Decodable {
         case url
         case longUrl
         case items
+        case closeButtonWidth
         case workTime
         case restTime
         case flip
@@ -416,7 +417,8 @@ enum ItemType: Decodable {
 
         case .group:
             let items = try container.decode([BarItemDefinition].self, forKey: .items)
-            self = .group(items: items)
+            let closeButtonWidth = try container.decodeIfPresent(Double.self, forKey: .closeButtonWidth) ?? 30.0
+            self = .group(items: items, closeButtonWidth: closeButtonWidth)
 
         case .dynamicBookmarks:
             let source = try container.decode(Source.self, forKey: .source)

@@ -47,7 +47,7 @@ extension ItemType {
             return "com.toxblh.mtmr.inputsource."
         case .music(interval: _):
             return "com.toxblh.mtmr.music."
-        case .group(items: _):
+        case .group(items: _, closeButtonWidth: _):
             return "com.toxblh.mtmr.groupBar."
         case .dynamicBookmarks(source: _, openInApp: _):
             return "com.toxblh.mtmr.dynamicBookmarks."
@@ -417,8 +417,8 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             barItem = InputSourceBarItem(identifier: identifier)
         case let .music(interval: interval, disableMarquee: disableMarquee):
             barItem = MusicBarItem(identifier: identifier, interval: interval, disableMarquee: disableMarquee)
-        case let .group(items: items):
-            barItem = GroupBarItem(identifier: identifier, items: items)
+        case let .group(items: items, closeButtonWidth: closeButtonWidth):
+            barItem = GroupBarItem(identifier: identifier, items: items, closeButtonWidth: CGFloat(closeButtonWidth))
         case let .dynamicBookmarks(source: source, openInApp: openInApp):
             barItem = BookmarksBarItem(identifier: identifier, source: source, openInApp: openInApp)
         case .clipboardPreview:
