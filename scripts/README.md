@@ -1,5 +1,9 @@
 # scripts/
 
+## icon-tools/
+
+Swift scripts for preparing Touch Bar button icons (trimming padding, recoloring, removing baked-in backgrounds, rendering brand SVGs, badging). See [icon-tools/README.md](icon-tools/README.md).
+
 ## icon-to-base64.sh
 
 Converts an image, an SF Symbol, or an emoji into a base64 PNG string for use in an MTMR `items.json` `"image": { "base64": "..." }` field. Always re-encodes to a clean 8-bit RGBA PNG — MTMR crashes (SIGILL) on 8-bit indexed/palette PNGs, so this avoids that entirely regardless of the source format. Copies the result to your clipboard and prints it to stdout.
