@@ -130,7 +130,9 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
     // the own title comes back, unless a newer reveal started meanwhile.
     func reveal(_ text: String, for seconds: Double) {
         if revealBaseline == nil { revealBaseline = attributedTitle }
-        attributedTitle = ShellScriptTouchBarItem.attributedString(fromANSIEscaped: text)
+        let styled = ShellScriptTouchBarItem.attributedString(fromANSIEscaped: text)
+        InlineIcons.apply(to: styled)
+        attributedTitle = styled
         revealToken += 1
         let token = revealToken
         guard seconds > 0 else { return }
@@ -421,5 +423,32 @@ extension String {
         let attrTitle = NSMutableAttributedString(string: self, attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 15, weight: .regular), .baselineOffset: 1])
         attrTitle.setAlignment(.center, range: NSRange(location: 0, length: count))
         return attrTitle
+    }
+}
+
+// Inline icons in revealed text: ":name:" becomes the image icons/inline/name.png from the MTMR config folder
+// (about 15 pt, on the text baseline). An unknown name stays as plain text. Images are loaded once, then cached.
+enum InlineIcons {
+    private static let folder = NSHomeDirectory() + "/Library/Application Support/MTMR/icons/inline"
+    private static let pattern = try! NSRegularExpression(pattern: ":([a-z0-9-]+):")
+    private static var cache: [String: NSImage] = [:]
+
+    static func apply(to text: NSMutableAttributedString) {
+        let matches = pattern.matches(in: text.string, range: NSRange(location: 0, length: (text.string as NSString).length))
+        for match in matches.reversed() {   // back to front, so earlier ranges stay valid
+            let name = (text.string as NSString).substring(with: match.range(at: 1))
+            guard let image = image(named: name) else { continue }
+            let attachment = NSTextAttachment()
+            attachment.image = image
+            attachment.bounds = CGRect(x: 0, y: -3, width: 15, height: 15)
+            text.replaceCharacters(in: match.range, with: NSAttributedString(attachment: attachment))
+        }
+    }
+
+    private static func image(named name: String) -> NSImage? {
+        if let cached = cache[name] { return cached }
+        guard let image = NSImage(contentsOfFile: "\(folder)/\(name).png") else { return nil }
+        cache[name] = image
+        return image
     }
 }
