@@ -122,6 +122,25 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
     // the *already-revealed* text as "what to restore to", permanently
     // losing the real baseline. A tap-driven state machine has no timer to
     // race with, so that class of bug can't recur here).
+    // State for the showScriptOutput action (see Action.Value).
+    private var revealBaseline: NSAttributedString?
+    private var revealToken = 0
+
+    // Shows `text` instead of the button's own title. After `seconds` (if > 0)
+    // the own title comes back, unless a newer reveal started meanwhile.
+    func reveal(_ text: String, for seconds: Double) {
+        if revealBaseline == nil { revealBaseline = attributedTitle }
+        attributedTitle = ShellScriptTouchBarItem.attributedString(fromANSIEscaped: text)
+        revealToken += 1
+        let token = revealToken
+        guard seconds > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self = self, self.revealToken == token, let baseline = self.revealBaseline else { return }
+            self.attributedTitle = baseline
+            self.revealBaseline = nil
+        }
+    }
+
     private(set) var cycleIndex = 0
     private var cycleBaselineTitle: NSAttributedString?
 

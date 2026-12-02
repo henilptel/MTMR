@@ -504,6 +504,14 @@ struct Action: Decodable {
         // permanently losing the real baseline — a tap-driven state machine
         // has no timer to race with.
         case cycleScriptOutput(sources: [SourceProtocol])
+        // Runs a program on tap and shows the last line of its stdout as the
+        // button's title for `duration` seconds (0 = until the next run), then
+        // puts back the button's own title. "…" shows while it runs, and taps
+        // during a run are ignored. The restore target is captured only when
+        // no output is showing, and only the newest timer may restore, so a
+        // quick second tap can never make revealed text the new baseline
+        // (the bug that retired the old timer-based reveal).
+        case showScriptOutput(executable: String, parameters: [String], duration: Double)
     }
 
     private enum ActionTypeRaw: String, Decodable {
@@ -513,6 +521,7 @@ struct Action: Decodable {
         case shellScript
         case openUrl
         case cycleScriptOutput
+        case showScriptOutput
     }
 
     enum CodingKeys: String, CodingKey {
@@ -525,6 +534,7 @@ struct Action: Decodable {
         case shellArguments
         case url
         case sources
+        case duration
     }
 
     let trigger: Trigger
@@ -569,6 +579,12 @@ struct Action: Decodable {
                 print("cycleScriptOutput action has an empty 'sources' array — this button's tap will do nothing")
             }
             value = .cycleScriptOutput(sources: sources)
+
+        case .some(.showScriptOutput):
+            let executable = try container.decode(String.self, forKey: .executablePath)
+            let parameters = try container.decodeIfPresent([String].self, forKey: .shellArguments) ?? []
+            let duration = try container.decodeIfPresent(Double.self, forKey: .duration) ?? 5
+            value = .showScriptOutput(executable: executable, parameters: parameters, duration: max(0, duration))
 
         case .none:
             value = .none

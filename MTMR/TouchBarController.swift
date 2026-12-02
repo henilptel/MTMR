@@ -499,6 +499,8 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             for action in item.actions {
                 if case let .cycleScriptOutput(sources: sources) = action.value {
                     touchBarItem.actions.append(ItemAction(trigger: action.trigger, self.cycleScriptOutputClosure(for: touchBarItem, sources: sources)))
+                } else if case let .showScriptOutput(executable: executable, parameters: parameters, duration: duration) = action.value {
+                    touchBarItem.actions.append(ItemAction(trigger: action.trigger, self.showScriptOutputClosure(for: touchBarItem, executable: executable, parameters: parameters, duration: duration)))
                 } else {
                     touchBarItem.actions.append(ItemAction(trigger: action.trigger, self.closure(for: action)))
                 }
@@ -579,6 +581,43 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             // switch must stay exhaustive.
             print("cycleScriptOutput action reached the generic closure(for:) path unexpectedly for \(action)")
             return nil
+        case .showScriptOutput:
+            // Handled specially in createItem(), like cycleScriptOutput.
+            print("showScriptOutput action reached the generic closure(for:) path unexpectedly for \(action)")
+            return nil
+        }
+    }
+
+    func showScriptOutputClosure(for item: CustomButtonTouchBarItem, executable: String, parameters: [String], duration: Double) -> () -> Void {
+        var running = false   // read and written on the main queue only
+        return { [weak item] in
+            guard let item = item, !running else { return }
+            running = true
+            item.reveal("…", for: 0)
+            DispatchQueue.global(qos: .userInitiated).async { [weak item] in
+                let task = Process()
+                task.executableURL = URL(fileURLWithPath: executable)
+                task.arguments = parameters
+                let pipe = Pipe()
+                task.standardOutput = pipe
+                task.standardError = FileHandle.nullDevice
+                task.standardInput = FileHandle.nullDevice
+                var text: String
+                do {
+                    try task.run()
+                    let data = pipe.fileHandleForReading.readDataToEndOfFile()   // read before waiting, or a full pipe blocks the program
+                    task.waitUntilExit()
+                    let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
+                    text = lines.last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+                    if text.isEmpty { text = task.terminationStatus == 0 ? "✓" : "✗ exit \(task.terminationStatus)" }
+                } catch {
+                    text = "✗ \(error.localizedDescription)"
+                }
+                DispatchQueue.main.async { [weak item] in
+                    running = false
+                    item?.reveal(text, for: duration)
+                }
+            }
         }
     }
 
