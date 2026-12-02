@@ -166,5 +166,6 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
 }
 
 extension DispatchQueue {
-    static let shellScriptQueue = DispatchQueue(label: "mtmr.shellscript")
+    // Concurrent: buttons that open together (for example a group of accounts) load side by side, not one by one.
+    static let shellScriptQueue = DispatchQueue(label: "mtmr.shellscript", attributes: .concurrent)
 }

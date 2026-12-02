@@ -79,6 +79,7 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
     static let shared = TouchBarController()
 
     var touchBar: NSTouchBar!
+    var actionGroup: GroupBarItem?   // a group opened by an openGroup action
 
     fileprivate var lastPresetPath = ""
     var jsonItems: [BarItemDefinition] = []
@@ -143,21 +144,7 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
                 item: .staticButton(title: ""),
                 actions: [
                     Action(trigger: .singleTap, value: .custom(closure: { [weak self] in
-                        guard let `self` = self else { return }
-                        // Just restore the main view's identifier instead of a full
-                        // reloadPreset() (minimize + rebuild everything + re-present) —
-                        // that caused a visible flash to the default Touch Bar, and
-                        // needlessly recreated every item (re-triggering any
-                        // shell/AppleScript-backed buttons). Nothing about the main
-                        // bar's content actually changed by opening a group, so there's
-                        // nothing to reload. Also must restore the delegate — showPopover()
-                        // reassigns touchBar.delegate to the GroupBarItem itself so it can
-                        // serve its own items; leaving that in place after closing means
-                        // makeItemForIdentifier(basicViewIdentifier) hits the group's
-                        // delegate (which only knows its own sub-items) and returns nil,
-                        // leaving the bar blank until the next app switch resets it.
-                        self.touchBar.delegate = self
-                        self.touchBar.defaultItemIdentifiers = [self.basicViewIdentifier]
+                        self?.closeGroup()
                     }))
                 ],
                 legacyAction: .none,
@@ -499,8 +486,14 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             for action in item.actions {
                 if case let .cycleScriptOutput(sources: sources) = action.value {
                     touchBarItem.actions.append(ItemAction(trigger: action.trigger, self.cycleScriptOutputClosure(for: touchBarItem, sources: sources)))
-                } else if case let .showScriptOutput(executable: executable, parameters: parameters, duration: duration) = action.value {
-                    touchBarItem.actions.append(ItemAction(trigger: action.trigger, self.showScriptOutputClosure(for: touchBarItem, executable: executable, parameters: parameters, duration: duration)))
+                } else if case let .showScriptOutput(executable: executable, parameters: parameters, duration: duration, closeGroup: closeGroup) = action.value {
+                    touchBarItem.actions.append(ItemAction(trigger: action.trigger, self.showScriptOutputClosure(for: touchBarItem, executable: executable, parameters: parameters, duration: duration, closeGroup: closeGroup)))
+                } else if case let .openGroup(items: groupItems) = action.value {
+                    touchBarItem.actions.append(ItemAction(trigger: action.trigger, { [weak self] in
+                        let group = GroupBarItem(identifier: NSTouchBarItem.Identifier("com.toxblh.mtmr.actionGroup." + UUID().uuidString), items: groupItems)
+                        self?.actionGroup = group   // keep it alive while it is shown
+                        group.showPopover(nil)
+                    }))
                 } else {
                     touchBarItem.actions.append(ItemAction(trigger: action.trigger, self.closure(for: action)))
                 }
@@ -581,14 +574,24 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             // switch must stay exhaustive.
             print("cycleScriptOutput action reached the generic closure(for:) path unexpectedly for \(action)")
             return nil
-        case .showScriptOutput:
+        case .showScriptOutput, .openGroup:
             // Handled specially in createItem(), like cycleScriptOutput.
             print("showScriptOutput action reached the generic closure(for:) path unexpectedly for \(action)")
             return nil
         }
     }
 
-    func showScriptOutputClosure(for item: CustomButtonTouchBarItem, executable: String, parameters: [String], duration: Double) -> () -> Void {
+    // Closes an open group and shows the main bar again.
+    // Just restore the main view's identifier instead of a full reloadPreset() (minimize + rebuild everything +
+    // re-present): that caused a visible flash to the default Touch Bar and recreated every item. The delegate must
+    // be restored too: showPopover() makes the GroupBarItem the delegate, and leaving it there blanks the bar.
+    func closeGroup() {
+        touchBar.delegate = self
+        touchBar.defaultItemIdentifiers = [basicViewIdentifier]
+        actionGroup = nil
+    }
+
+    func showScriptOutputClosure(for item: CustomButtonTouchBarItem, executable: String, parameters: [String], duration: Double, closeGroup: Bool = false) -> () -> Void {
         var running = false   // read and written on the main queue only
         return { [weak item] in
             guard let item = item, !running else { return }
@@ -637,10 +640,13 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
                 } catch {
                     text = "✗ \(error.localizedDescription)"
                 }
-                DispatchQueue.main.async { [weak item] in
+                DispatchQueue.main.async { [weak item, weak self] in
                     spinner.invalidate()
                     running = false
                     item?.reveal(text, for: duration)
+                    if closeGroup {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + max(duration, 1)) { self?.closeGroup() }
+                    }
                 }
             }
         }

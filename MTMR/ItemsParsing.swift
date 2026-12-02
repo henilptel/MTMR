@@ -511,7 +511,9 @@ struct Action: Decodable {
         // no output is showing, and only the newest timer may restore, so a
         // quick second tap can never make revealed text the new baseline
         // (the bug that retired the old timer-based reveal).
-        case showScriptOutput(executable: String, parameters: [String], duration: Double)
+        case showScriptOutput(executable: String, parameters: [String], duration: Double, closeGroup: Bool)
+        // Opens a Touch Bar group (the same "items" as a group item) from any gesture, for example a hold.
+        case openGroup(items: [BarItemDefinition])
     }
 
     private enum ActionTypeRaw: String, Decodable {
@@ -522,6 +524,7 @@ struct Action: Decodable {
         case openUrl
         case cycleScriptOutput
         case showScriptOutput
+        case openGroup
     }
 
     enum CodingKeys: String, CodingKey {
@@ -535,6 +538,8 @@ struct Action: Decodable {
         case url
         case sources
         case duration
+        case closeGroup
+        case items
     }
 
     let trigger: Trigger
@@ -584,7 +589,11 @@ struct Action: Decodable {
             let executable = try container.decode(String.self, forKey: .executablePath)
             let parameters = try container.decodeIfPresent([String].self, forKey: .shellArguments) ?? []
             let duration = try container.decodeIfPresent(Double.self, forKey: .duration) ?? 5
-            value = .showScriptOutput(executable: executable, parameters: parameters, duration: max(0, duration))
+            let closeGroup = try container.decodeIfPresent(Bool.self, forKey: .closeGroup) ?? false
+            value = .showScriptOutput(executable: executable, parameters: parameters, duration: max(0, duration), closeGroup: closeGroup)
+
+        case .some(.openGroup):
+            value = .openGroup(items: try container.decode([BarItemDefinition].self, forKey: .items))
 
         case .none:
             value = .none
