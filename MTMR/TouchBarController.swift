@@ -67,6 +67,8 @@ extension ItemType {
             return "com.toxblh.mtmr.swipe."
         case .upnext(from: _, to: _, maxToShow: _, autoResize: _):
             return "com.connorgmeehan.mtmrup.next."
+        case .sprite:
+            return "com.toxblh.mtmr.sprite."
         }
     }
 }
@@ -473,6 +475,8 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             barItem = SwipeItem(identifier: identifier, direction: direction, fingers: fingers, minOffset: minOffset, sourceApple: sourceApple, sourceBash: sourceBash)
         case let .upnext(from: from, to: to, maxToShow: maxToShow, autoResize: autoResize):
             barItem = UpNextScrubberTouchBarItem(identifier: identifier, interval: 60, from: from, to: to, maxToShow: maxToShow, autoResize: autoResize)
+        case let .sprite(folder: folder, idle: idle, start: start, crop: crop, size: size):
+            barItem = SpriteBarItem(identifier: identifier, folder: folder, idle: idle, start: start, crop: crop, size: size)
         }
 
         if let action = self.action(forItem: item), let item = barItem as? CustomButtonTouchBarItem {
@@ -568,6 +572,8 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             }
         case let .custom(closure: closure):
             return closure
+        case let .sprite(name: name):
+            return { SpriteBarItem.play(name) }
         case .none:
             return nil
         case .cycleScriptOutput:
@@ -625,6 +631,11 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
                     func take(_ lineData: Data) {
                         let line = String(decoding: lineData, as: UTF8.self).trimmingCharacters(in: .whitespaces)
                         guard !line.isEmpty else { return }
+                        if line.hasPrefix("sprite:") {   // a line for the sprite item, not for the button
+                            let name = String(line.dropFirst(7))
+                            DispatchQueue.main.async { SpriteBarItem.play(name) }
+                            return
+                        }
                         text = line
                         DispatchQueue.main.async { step = line }
                     }
@@ -646,6 +657,7 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
                 DispatchQueue.main.async { [weak item, weak self] in
                     spinner.invalidate()
                     running = false
+                    SpriteBarItem.endLoop()
                     item?.reveal(text, for: duration)
                     if closeGroup {
                         DispatchQueue.main.asyncAfter(deadline: .now() + max(duration, 1)) { self?.closeGroup() }

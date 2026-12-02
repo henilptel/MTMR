@@ -29,6 +29,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
         var fillColor: String?   // "#RRGGBB"
         var outline: String?     // "#RRGGBB": a ring around the button
         var disabled: Bool?      // true: dimmed button, grey struck-out title (for example an expired account)
+        var sprite: String?      // an action for the sprite item to play
     }
 
     // Until the first result arrives, the configured title shows with a spinner after it (no "⏳").
@@ -79,6 +80,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
             fillHex = result.fillColor
             outlineHex = result.outline
             disabled = result.disabled ?? false
+            if let name = result.sprite { DispatchQueue.main.async { SpriteBarItem.play(name) } }
         } catch {
             json = false
             rawTitle = scriptResult

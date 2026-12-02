@@ -280,6 +280,7 @@ enum ItemType: Decodable {
     case darkMode
     case swipe(direction: String, fingers: Int, minOffset: Float, sourceApple: SourceProtocol?, sourceBash: SourceProtocol?)
     case upnext(from: Double, to: Double, maxToShow: Int, autoResize: Bool)
+    case sprite(folder: String, idle: String, start: String?, crop: [Double]?, size: Double)
 
     private enum CodingKeys: String, CodingKey {
         case type
@@ -315,10 +316,16 @@ enum ItemType: Decodable {
         case openInApp
         case hideAfter
         case maxChars
+        case folder
+        case idle
+        case start
+        case crop
+        case size
     }
 
     enum ItemTypeRaw: String, Decodable {
         case staticButton
+        case sprite
         case appleScriptTitledButton
         case shellScriptTitledButton
         case timeButton
@@ -418,6 +425,13 @@ enum ItemType: Decodable {
             let items = try container.decode([BarItemDefinition].self, forKey: .items)
             self = .group(items: items)
 
+        case .sprite:
+            self = .sprite(folder: try container.decode(String.self, forKey: .folder),
+                           idle: try container.decodeIfPresent(String.self, forKey: .idle) ?? "idle",
+                           start: try container.decodeIfPresent(String.self, forKey: .start),
+                           crop: try container.decodeIfPresent([Double].self, forKey: .crop),
+                           size: try container.decodeIfPresent(Double.self, forKey: .size) ?? 30)
+
         case .dynamicBookmarks:
             let source = try container.decode(Source.self, forKey: .source)
             let openInApp = try container.decodeIfPresent(String.self, forKey: .openInApp)
@@ -514,6 +528,8 @@ struct Action: Decodable {
         case showScriptOutput(executable: String, parameters: [String], duration: Double, closeGroup: Bool)
         // Opens a Touch Bar group (the same "items" as a group item) from any gesture, for example a hold.
         case openGroup(items: [BarItemDefinition])
+        // Plays an action of the sprite item (see SpriteBarItem).
+        case sprite(name: String)
     }
 
     private enum ActionTypeRaw: String, Decodable {
@@ -525,6 +541,7 @@ struct Action: Decodable {
         case cycleScriptOutput
         case showScriptOutput
         case openGroup
+        case sprite
     }
 
     enum CodingKeys: String, CodingKey {
@@ -540,6 +557,7 @@ struct Action: Decodable {
         case duration
         case closeGroup
         case items
+        case name
     }
 
     let trigger: Trigger
@@ -594,6 +612,9 @@ struct Action: Decodable {
 
         case .some(.openGroup):
             value = .openGroup(items: try container.decode([BarItemDefinition].self, forKey: .items))
+
+        case .some(.sprite):
+            value = .sprite(name: try container.decode(String.self, forKey: .name))
 
         case .none:
             value = .none
