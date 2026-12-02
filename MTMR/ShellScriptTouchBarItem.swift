@@ -28,6 +28,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
         var fill: Double?        // 0...100: part of the button to fill from the left
         var fillColor: String?   // "#RRGGBB"
         var outline: String?     // "#RRGGBB": a ring around the button
+        var disabled: Bool?      // true: dimmed button, grey struck-out title (for example an expired account)
     }
 
     // Until the first result arrives, the configured title shows with a spinner after it (no "⏳").
@@ -65,7 +66,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
         // Execute script and get result
         let scriptResult = execute(source)
         var rawTitle: String, image: NSImage?
-        var fillValue: CGFloat?, fillHex: String?, outlineHex: String?
+        var fillValue: CGFloat?, fillHex: String?, outlineHex: String?, disabled = false
         var json: Bool
 
         do {
@@ -77,6 +78,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
             fillValue = result.fill.map { CGFloat(max(0, min(100, $0)) / 100) }
             fillHex = result.fillColor
             outlineHex = result.outline
+            disabled = result.disabled ?? false
         } catch {
             json = false
             rawTitle = scriptResult
@@ -84,7 +86,14 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
 
         // Apply returned text attributes (if they were returned) to our result string
         let title = ShellScriptTouchBarItem.attributedString(fromANSIEscaped: rawTitle)
-        let newBackgoundColor: NSColor? = title.length != 0 ? title.attribute(.backgroundColor, at: 0, effectiveRange: nil) as? NSColor : nil
+        var newBackgoundColor: NSColor? = title.length != 0 ? title.attribute(.backgroundColor, at: 0, effectiveRange: nil) as? NSColor : nil
+        if disabled {
+            let whole = NSRange(location: 0, length: title.length)
+            title.addAttributes([.foregroundColor: NSColor(white: 0.55, alpha: 1),
+                                 .strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                                 .strikethroughColor: NSColor(white: 0.55, alpha: 1)], range: whole)
+            newBackgoundColor = NSColor(white: 0.16, alpha: 1)
+        }
         
         // Update UI — always track the freshest result (for RefreshSuppressible),
         // but only apply it to what's actually visible when not suppressed by

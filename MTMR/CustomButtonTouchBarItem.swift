@@ -454,9 +454,32 @@ class LongPressGestureRecognizer: NSPressGestureRecognizer {
     }
 }
 
+// The font of all button titles. Default: the system font, 15 pt. To change it (a font that is installed):
+//   defaults write Toxblh.MTMR TouchBarFontFamily "JetBrains Mono"; defaults write Toxblh.MTMR TouchBarFontSize 13.5
+// The family is used at weight 500 (variable fonts via their "wght" axis), with fixed-width digits.
+enum TouchBarFont {
+    static let title: NSFont = {
+        let d = UserDefaults.standard
+        let size = d.double(forKey: "TouchBarFontSize") > 0 ? CGFloat(d.double(forKey: "TouchBarFontSize")) : 15
+        guard let family = d.string(forKey: "TouchBarFontFamily"), !family.isEmpty else {
+            return .systemFont(ofSize: size, weight: .regular)
+        }
+        let descriptor = NSFontDescriptor(fontAttributes: [
+            .family: family,
+            .traits: [NSFontDescriptor.TraitKey.weight: NSFont.Weight.medium],
+            NSFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [2003265652: 500],
+            .featureSettings: [[NSFontDescriptor.FeatureKey.typeIdentifier: 6, NSFontDescriptor.FeatureKey.selectorIdentifier: 0]],
+        ])
+        guard let font = NSFont(descriptor: descriptor, size: size), font.familyName == family else {
+            return .systemFont(ofSize: size, weight: .regular)   // not installed: fall back
+        }
+        return font
+    }()
+}
+
 extension String {
     var defaultTouchbarAttributedString: NSAttributedString {
-        let attrTitle = NSMutableAttributedString(string: self, attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 15, weight: .regular), .baselineOffset: 1])
+        let attrTitle = NSMutableAttributedString(string: self, attributes: [.foregroundColor: NSColor.white, .font: TouchBarFont.title, .baselineOffset: 1])
         attrTitle.setAlignment(.center, range: NSRange(location: 0, length: count))
         return attrTitle
     }
