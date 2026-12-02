@@ -593,7 +593,16 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
         return { [weak item] in
             guard let item = item, !running else { return }
             running = true
-            item.reveal("…", for: 0)
+            // While the program runs, each stdout line it prints shows as a live step behind a spinner.
+            // The spinner timer exists only during the run; nothing ticks in the background otherwise.
+            let frames = Array("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+            var frame = 0
+            var step = ""
+            item.reveal(String(frames[0]), for: 0)
+            let spinner = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak item] _ in
+                frame += 1
+                item?.reveal("\(frames[frame % frames.count]) \(step)", for: 0)
+            }
             DispatchQueue.global(qos: .userInitiated).async { [weak item] in
                 let task = Process()
                 task.executableURL = URL(fileURLWithPath: executable)
@@ -602,18 +611,34 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
                 task.standardOutput = pipe
                 task.standardError = FileHandle.nullDevice
                 task.standardInput = FileHandle.nullDevice
-                var text: String
+                var text = ""
                 do {
                     try task.run()
-                    let data = pipe.fileHandleForReading.readDataToEndOfFile()   // read before waiting, or a full pipe blocks the program
+                    let handle = pipe.fileHandleForReading
+                    var buffer = Data()
+                    func take(_ lineData: Data) {
+                        let line = String(decoding: lineData, as: UTF8.self).trimmingCharacters(in: .whitespaces)
+                        guard !line.isEmpty else { return }
+                        text = line
+                        DispatchQueue.main.async { step = line }
+                    }
+                    while true {   // read until the program closes stdout; lines show as they arrive
+                        let chunk = handle.availableData
+                        if chunk.isEmpty { break }
+                        buffer.append(chunk)
+                        while let nl = buffer.firstIndex(of: 10) {
+                            take(buffer.subdata(in: buffer.startIndex..<nl))
+                            buffer.removeSubrange(buffer.startIndex...nl)
+                        }
+                    }
+                    if !buffer.isEmpty { take(buffer) }
                     task.waitUntilExit()
-                    let lines = String(decoding: data, as: UTF8.self).split(separator: "\n")
-                    text = lines.last.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
                     if text.isEmpty { text = task.terminationStatus == 0 ? "✓" : "✗ exit \(task.terminationStatus)" }
                 } catch {
                     text = "✗ \(error.localizedDescription)"
                 }
                 DispatchQueue.main.async { [weak item] in
+                    spinner.invalidate()
                     running = false
                     item?.reveal(text, for: duration)
                 }
