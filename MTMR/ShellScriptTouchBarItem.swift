@@ -27,6 +27,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
         var image: Source?
         var fill: Double?        // 0...100: part of the button to fill from the left
         var fillColor: String?   // "#RRGGBB"
+        var outline: String?     // "#RRGGBB": a ring around the button
     }
 
     // Until the first result arrives, the configured title shows with a spinner after it (no "⏳").
@@ -64,7 +65,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
         // Execute script and get result
         let scriptResult = execute(source)
         var rawTitle: String, image: NSImage?
-        var fillValue: CGFloat?, fillHex: String?
+        var fillValue: CGFloat?, fillHex: String?, outlineHex: String?
         var json: Bool
 
         do {
@@ -75,6 +76,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
             image = result.image?.image
             fillValue = result.fill.map { CGFloat(max(0, min(100, $0)) / 100) }
             fillHex = result.fillColor
+            outlineHex = result.outline
         } catch {
             json = false
             rawTitle = scriptResult
@@ -91,6 +93,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
             guard let self = self else { return }
             self.loadingTimer?.invalidate()
             self.loadingTimer = nil
+            if json { self.outlineColor = outlineHex?.hexColor }
             if let fillValue = fillValue {
                 if let color = fillHex?.hexColor { self.fillColor = color }
                 self.fill = fillValue

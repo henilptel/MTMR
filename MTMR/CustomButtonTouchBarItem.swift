@@ -125,10 +125,12 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
     // Partial fill drawn by the cell (see CustomButtonCell.fill); kept here so a rebuilt cell keeps it.
     var fill: CGFloat = 0 { didSet { applyFill() } }
     var fillColor: NSColor = .systemGreen { didSet { applyFill() } }
+    var outlineColor: NSColor? { didSet { applyFill() } }
     private func applyFill() {
         guard let cell = button?.cell as? CustomButtonCell else { return }
         cell.fill = fill
         cell.fillColor = fillColor
+        cell.outlineColor = outlineColor
         button.needsDisplay = true
     }
 
@@ -202,6 +204,7 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
         cell.lineBreakMode = .byTruncatingTail
         cell.fill = fill
         cell.fillColor = fillColor
+        cell.outlineColor = outlineColor
         button.cell = cell
         if let color = backgroundColor {
             cell.isBordered = true
@@ -277,15 +280,23 @@ class CustomButtonCell: NSButtonCell {
     // Part of the button filled from the left, for example a usage level (0...1), under the title.
     var fill: CGFloat = 0
     var fillColor: NSColor = .systemGreen
+    var outlineColor: NSColor?   // a ring around the button, for example the active account
 
     override func drawBezel(withFrame frame: NSRect, in controlView: NSView) {
         super.drawBezel(withFrame: frame, in: controlView)
-        guard fill > 0 else { return }
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6).addClip()
-        fillColor.withAlphaComponent(0.3).setFill()
-        NSRect(x: frame.minX, y: frame.minY, width: frame.width * min(fill, 1), height: frame.height).fill()
-        NSGraphicsContext.restoreGraphicsState()
+        if fill > 0 {
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6).addClip()
+            fillColor.withAlphaComponent(0.3).setFill()
+            NSRect(x: frame.minX, y: frame.minY, width: frame.width * min(fill, 1), height: frame.height).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        if let outline = outlineColor {
+            let ring = NSBezierPath(roundedRect: frame.insetBy(dx: 1, dy: 1), xRadius: 5.5, yRadius: 5.5)
+            ring.lineWidth = 2
+            outline.setStroke()
+            ring.stroke()
+        }
     }
 
     init(parentItem: CustomButtonTouchBarItem) {
