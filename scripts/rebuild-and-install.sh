@@ -15,7 +15,7 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"   # the repo this script lives in, 
 FORK_REPO="henilptel/MTMR"
 APP_PATH="/Applications/MTMR.app"
 BUNDLE_ID="Toxblh.MTMR"
-WORKFLOW="Build artifact"
+WORKFLOW="build-artifact.yml"   # by file name: still found if the display name changes
 COMMIT_MSG="${1:-}"
 
 WORK_DIR=$(mktemp -d)
