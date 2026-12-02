@@ -6,7 +6,7 @@ import ImageIO
 // Loops repeat; one-shots play once, then idle comes back. Anything can ask for an action: the "sprite" button
 // action, a "sprite:NAME" line from a showScriptOutput program, or "sprite" in a script button's JSON.
 // Nobody touching the bar makes idle go deeper (fidget, yawn, music, sleep). The frame timer pauses when no sprite
-// item is on the bar, and after a long sleep it stops on a sleeping frame until the next action.
+// item is on the bar. Asleep, it keeps breathing with its z until the next action.
 final class SpriteBarItem: CustomButtonTouchBarItem {
     private static weak var shown: SpriteBarItem?   // newest item: MTMR rebuilds items on every app switch
     private static var engine: Engine?
@@ -47,7 +47,6 @@ private final class Engine {
 
     // Deeper idle the longer nobody touches the bar: (seconds, action). One-shots play once per quiet spell.
     static let ladder: [(Double, String)] = [(30, "fidget"), (120, "yawn"), (240, "music"), (480, "sleep")]
-    static let freezeAfter: Double = 900   // asleep this long: stop the timer on a sleeping frame
     static let outsideLoopLimit: Double = 20   // a loop asked for from outside ends by itself after this
 
     let folder: URL, idle: String, crop: CGRect?, size: CGFloat
@@ -137,10 +136,10 @@ private final class Engine {
 
     func nextIdle() {
         let quiet = Date().timeIntervalSince(lastTouch)
-        if name == "sleep", quiet > Engine.freezeAfter { timer = nil; return }
         let now = Date(), hour = Calendar.current.component(.hour, from: now)
         let today = DateFormatter.localizedString(from: now, dateStyle: .short, timeStyle: .none)
-        if (5 ..< 11).contains(hour), coffeeDay != today, load("coffee") != nil {
+        let asleep = quiet >= (Engine.ladder.last?.0 ?? .infinity)
+        if !asleep, (5 ..< 11).contains(hour), coffeeDay != today, load("coffee") != nil {   // no coffee in his sleep
             coffeeDay = today
             return play("coffee", outside: false)
         }
