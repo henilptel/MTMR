@@ -122,6 +122,9 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
     // the *already-revealed* text as "what to restore to", permanently
     // losing the real baseline. A tap-driven state machine has no timer to
     // race with, so that class of bug can't recur here).
+    // Draw the image at its own size (crisp pixel art up to the full Touch Bar height) instead of icon size.
+    var imageActualSize = false { didSet { button?.imageScaling = imageActualSize ? .scaleNone : .scaleProportionallyDown } }
+
     // Partial fill drawn by the cell (see CustomButtonCell.fill); kept here so a rebuilt cell keeps it.
     var fill: CGFloat = 0 { didSet { applyFill() } }
     var fillColor: NSColor = .systemGreen { didSet { applyFill() } }
@@ -215,7 +218,7 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
             button.isBordered = isBordered
             button.bezelStyle = isBordered ? .rounded : .inline
         }
-        button.imageScaling = .scaleProportionallyDown
+        button.imageScaling = imageActualSize ? .scaleNone : .scaleProportionallyDown
         button.imageHugsTitle = true
         button.attributedTitle = title
         button?.imagePosition = title.length > 0 ? .imageLeading : .imageOnly

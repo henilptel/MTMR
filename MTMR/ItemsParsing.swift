@@ -735,6 +735,7 @@ enum GeneralParameter {
     case title(_: String)
     case matchAppId(_: String)
     case matchDirectory(_: String)
+    case imageActualSize(_: Bool)
 }
 
 struct GeneralParameters: Decodable {
@@ -749,6 +750,7 @@ struct GeneralParameters: Decodable {
         case title
         case matchAppId
         case matchDirectory
+        case imageActualSize   // true: draw the image at its own size (pixel art), not scaled to icon size
     }
 
     init(from decoder: Decoder) throws {
@@ -784,6 +786,10 @@ struct GeneralParameters: Decodable {
 
         if let matchDirectory = try container.decodeIfPresent(String.self, forKey: .matchDirectory) {
             result[.matchDirectory] = .matchDirectory(matchDirectory)
+        }
+
+        if let actual = try container.decodeIfPresent(Bool.self, forKey: .imageActualSize) {
+            result[.imageActualSize] = .imageActualSize(actual)
         }
 
         parameters = result

@@ -511,6 +511,9 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
         if case let .width(value)? = item.additionalParameters[.width], let widthBarItem = barItem as? CanSetWidth, !(barItem is ClipboardPreviewBarItem) {
             widthBarItem.setWidth(value: value)
         }
+        if case let .imageActualSize(actual)? = item.additionalParameters[.imageActualSize], let item = barItem as? CustomButtonTouchBarItem {
+            item.imageActualSize = actual
+        }
         if case let .image(source)? = item.additionalParameters[.image], let item = barItem as? CustomButtonTouchBarItem {
             item.image = source.image
         }
