@@ -122,6 +122,16 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
     // the *already-revealed* text as "what to restore to", permanently
     // losing the real baseline. A tap-driven state machine has no timer to
     // race with, so that class of bug can't recur here).
+    // Partial fill drawn by the cell (see CustomButtonCell.fill); kept here so a rebuilt cell keeps it.
+    var fill: CGFloat = 0 { didSet { applyFill() } }
+    var fillColor: NSColor = .systemGreen { didSet { applyFill() } }
+    private func applyFill() {
+        guard let cell = button?.cell as? CustomButtonCell else { return }
+        cell.fill = fill
+        cell.fillColor = fillColor
+        button.needsDisplay = true
+    }
+
     // State for the showScriptOutput action (see Action.Value).
     private var revealBaseline: NSAttributedString?
     private var revealToken = 0
@@ -190,6 +200,8 @@ class CustomButtonTouchBarItem: NSCustomTouchBarItem, NSGestureRecognizerDelegat
         // widget-level character-count truncation, which only bounds how
         // much text is ever put in the title in the first place.
         cell.lineBreakMode = .byTruncatingTail
+        cell.fill = fill
+        cell.fillColor = fillColor
         button.cell = cell
         if let color = backgroundColor {
             cell.isBordered = true
@@ -262,6 +274,19 @@ class CustomHeightButton: NSButton {
 
 class CustomButtonCell: NSButtonCell {
     weak var parentItem: CustomButtonTouchBarItem?
+    // Part of the button filled from the left, for example a usage level (0...1), under the title.
+    var fill: CGFloat = 0
+    var fillColor: NSColor = .systemGreen
+
+    override func drawBezel(withFrame frame: NSRect, in controlView: NSView) {
+        super.drawBezel(withFrame: frame, in: controlView)
+        guard fill > 0 else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(roundedRect: frame, xRadius: 6, yRadius: 6).addClip()
+        fillColor.withAlphaComponent(0.3).setFill()
+        NSRect(x: frame.minX, y: frame.minY, width: frame.width * min(fill, 1), height: frame.height).fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
 
     init(parentItem: CustomButtonTouchBarItem) {
         super.init(textCell: "")

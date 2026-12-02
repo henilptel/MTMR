@@ -25,12 +25,29 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
     struct ScriptResult: Decodable {
         var title: String?
         var image: Source?
+        var fill: Double?        // 0...100: part of the button to fill from the left
+        var fillColor: String?   // "#RRGGBB"
+    }
+
+    // Until the first result arrives, the configured title shows with a spinner after it (no "⏳").
+    private var loadingTimer: Timer?
+    private func startLoadingSpinner() {
+        let frames = Array("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
+        var frame = 0
+        var base: String?
+        loadingTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            if base == nil { base = self.title == "⏳" ? "" : self.title }   // the configured title, set after init
+            frame += 1
+            self.title = (base!.isEmpty ? "" : base! + " ") + String(frames[frame % frames.count])
+        }
     }
 
     init?(identifier: NSTouchBarItem.Identifier, source: SourceProtocol, interval: TimeInterval) {
         self.interval = interval
         self.source = source.string ?? "echo No \"source\""
         super.init(identifier: identifier, title: "⏳")
+        DispatchQueue.main.async { [weak self] in self?.startLoadingSpinner() }
         
         forceHideConstraint = view.widthAnchor.constraint(equalToConstant: 0)
         
@@ -47,6 +64,7 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
         // Execute script and get result
         let scriptResult = execute(source)
         var rawTitle: String, image: NSImage?
+        var fillValue: CGFloat?, fillHex: String?
         var json: Bool
 
         do {
@@ -55,6 +73,8 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
             json = true
             rawTitle = result.title ?? ""
             image = result.image?.image
+            fillValue = result.fill.map { CGFloat(max(0, min(100, $0)) / 100) }
+            fillHex = result.fillColor
         } catch {
             json = false
             rawTitle = scriptResult
@@ -69,6 +89,12 @@ class ShellScriptTouchBarItem: CustomButtonTouchBarItem, RefreshSuppressible {
         // an active cycle override.
         DispatchQueue.main.async { [weak self, newBackgoundColor] in
             guard let self = self else { return }
+            self.loadingTimer?.invalidate()
+            self.loadingTimer = nil
+            if let fillValue = fillValue {
+                if let color = fillHex?.hexColor { self.fillColor = color }
+                self.fill = fillValue
+            }
             self.latestAttributedTitle = title
             self.latestBackgroundColor = newBackgoundColor
             if json {
