@@ -803,6 +803,11 @@ protocol SourceProtocol {
     var appleScript: NSAppleScript? { get }
 }
 
+extension SourceProtocol {
+    // The image at its own size (`image` is shrunk to fit 24 x 24 pt); used by imageActualSize.
+    var rawImage: NSImage? { data.flatMap { NSImage(data: $0) } ?? image }
+}
+
 struct Source: Decodable, SourceProtocol {
     let filePath: String?
     let base64: String?

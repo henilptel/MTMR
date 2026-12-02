@@ -515,7 +515,7 @@ class TouchBarController: NSObject, NSTouchBarDelegate {
             item.imageActualSize = actual
         }
         if case let .image(source)? = item.additionalParameters[.image], let item = barItem as? CustomButtonTouchBarItem {
-            item.image = source.image
+            item.image = item.imageActualSize ? source.rawImage : source.image
         }
         if case let .title(value)? = item.additionalParameters[.title] {
             if let item = barItem as? GroupBarItem {
