@@ -1,6 +1,6 @@
 #!/bin/bash
 # Full MTMR rebuild pipeline: commit any pending source changes, push to the
-# fork, wait for CI, download the artifact, fix the Sparkle.framework
+# fork, build locally with Command Line Tools (CI only when assets changed), fix the Sparkle.framework
 # symlink/version issue, sign, install, reset TCC permissions, and verify
 # it launches cleanly. One command instead of the whole manual sequence.
 #
@@ -64,48 +64,87 @@ git push myfork master
 COMMIT_SHA=$(git rev-parse HEAD)
 echo "    pushed $COMMIT_SHA"
 
-find_run() { # event: push or workflow_dispatch; for a dispatch, only runs created after $DISPATCHED_AT
-  gh run list --repo "$FORK_REPO" --workflow "$WORKFLOW" --json databaseId,headSha,event,createdAt --limit 10 \
-    --jq ".[] | select(.headSha==\"$COMMIT_SHA\" and .event==\"$1\" and .createdAt >= \"${DISPATCHED_AT:-}\") | .databaseId" | head -1
+# Command Line Tools build (no Xcode): x86_64 only, this Mac is Intel. Asset catalog and storyboard need
+# actool/ibtool (Xcode), so their compiled output is reused from the installed app.
+build_local() {
+  local C="$BUILD_DIR/MTMR.app/Contents" OBJ="$WORK_DIR/obj" T=x86_64-apple-macos11.0 f
+  mkdir -p "$OBJ" "$C/MacOS" "$C/Resources" "$C/Frameworks"
+  for f in MTMR/CBridge/*.m MTMR/CBridge/*.c; do
+    clang -c -w -target $T -O2 -fobjc-arc -fmodules -I MTMR/CBridge -F . "$f" -o "$OBJ/$(basename "$f").o"
+  done
+  swiftc -target $T -swift-version 5 -O -wmo -num-threads 8 -suppress-warnings -module-name MTMR \
+    -import-objc-header MTMR/CBridge/TouchBarPrivateApi-Bridging.h -I MTMR/CBridge -F . \
+    -Fsystem "$(xcrun --show-sdk-path)/System/Library/PrivateFrameworks" \
+    MTMR/*.swift MTMR/Widgets/*.swift "$OBJ"/*.o \
+    -framework Sparkle -framework DFRFoundation -framework MultitouchSupport -framework CoreBrightness -framework CoreDisplay \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks -o "$C/MacOS/MTMR"
+  cp MTMR/AppleScripts/*.scpt MTMR/defaultPreset.json MTMR/dsa_pub.pem "$C/Resources/"
+  cp -R "$APP_PATH/Contents/Resources/"{Assets.car,AppIcon.icns,Base.lproj} "$C/Resources/"
+  cp -R Sparkle.framework "$C/Frameworks/"   # the repo copy has real symlinks: no Sparkle fix needed
+  sed -e 's/$(DEVELOPMENT_LANGUAGE)/en/; s/$(EXECUTABLE_NAME)/MTMR/; s/$(PRODUCT_BUNDLE_IDENTIFIER)/Toxblh.MTMR/' \
+      -e 's/$(PRODUCT_NAME)/MTMR/; s/$(MACOSX_DEPLOYMENT_TARGET)/11.0/' MTMR/Info.plist > "$C/Info.plist"
+  plutil -replace CFBundleIconFile -string AppIcon "$C/Info.plist"
+  plutil -replace CFBundleIconName -string AppIcon "$C/Info.plist"
+  printf 'APPL????' > "$C/PkgInfo"
 }
 
-echo "==> Waiting for '$WORKFLOW' workflow run to appear..."
-RUN_ID=""
-for i in $(seq 1 10); do
-  RUN_ID=$(find_run push)
-  [ -n "$RUN_ID" ] && break
-  sleep 3
-done
-if [ -z "$RUN_ID" ]; then
-  # The push changed no path in the workflow's paths filter, so no run started. Start one.
-  echo "    no run for this push (no build paths changed). Starting one..."
-  DISPATCHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  gh workflow run "$WORKFLOW" --repo "$FORK_REPO" --ref master
-  for i in $(seq 1 20); do
-    RUN_ID=$(find_run workflow_dispatch)
+# CI build: push already done; find (or start) the "Build artifact" run, wait, download the app.
+build_ci() {
+  find_run() { # event: push or workflow_dispatch; for a dispatch, only runs created after $DISPATCHED_AT
+    gh run list --repo "$FORK_REPO" --workflow "$WORKFLOW" --json databaseId,headSha,event,createdAt --limit 10 \
+      --jq ".[] | select(.headSha==\"$COMMIT_SHA\" and .event==\"$1\" and .createdAt >= \"${DISPATCHED_AT:-}\") | .databaseId" | head -1
+  }
+
+  echo "==> Waiting for '$WORKFLOW' workflow run to appear..."
+  RUN_ID=""
+  for i in $(seq 1 10); do
+    RUN_ID=$(find_run push)
     [ -n "$RUN_ID" ] && break
     sleep 3
   done
-fi
-if [ -z "$RUN_ID" ]; then
-  echo "ERROR: could not find the workflow run for this commit." >&2
-  exit 1
-fi
-echo "    run id: $RUN_ID"
+  if [ -z "$RUN_ID" ]; then
+    # The push changed no path in the workflow's paths filter, so no run started. Start one.
+    echo "    no run for this push (no build paths changed). Starting one..."
+    DISPATCHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    gh workflow run "$WORKFLOW" --repo "$FORK_REPO" --ref master
+    for i in $(seq 1 20); do
+      RUN_ID=$(find_run workflow_dispatch)
+      [ -n "$RUN_ID" ] && break
+      sleep 3
+    done
+  fi
+  if [ -z "$RUN_ID" ]; then
+    echo "ERROR: could not find the workflow run for this commit." >&2
+    exit 1
+  fi
+  echo "    run id: $RUN_ID"
 
-echo "==> Waiting for build to complete..."
-gh run watch "$RUN_ID" --repo "$FORK_REPO" --interval 15 > /dev/null || true   # ends on completion, or on a gh error
-CONCLUSION=$(gh run view "$RUN_ID" --repo "$FORK_REPO" --json conclusion --jq '.conclusion')
-if [ "$CONCLUSION" != "success" ]; then
-  echo "ERROR: build did not succeed (conclusion: '${CONCLUSION:-unknown}'). See: https://github.com/$FORK_REPO/actions/runs/$RUN_ID" >&2
-  exit 1
-fi
-echo "    build succeeded."
+  echo "==> Waiting for build to complete..."
+  gh run watch "$RUN_ID" --repo "$FORK_REPO" --interval 5 > /dev/null || true   # ends on completion, or on a gh error
+  CONCLUSION=$(gh run view "$RUN_ID" --repo "$FORK_REPO" --json conclusion --jq '.conclusion')
+  if [ "$CONCLUSION" != "success" ]; then
+    echo "ERROR: build did not succeed (conclusion: '${CONCLUSION:-unknown}'). See: https://github.com/$FORK_REPO/actions/runs/$RUN_ID" >&2
+    exit 1
+  fi
+  echo "    build succeeded."
 
-echo "==> Downloading artifact..."
+  echo "==> Downloading artifact..."
+  gh run download "$RUN_ID" --repo "$FORK_REPO" --dir "$BUILD_DIR"
+  mv "$BUILD_DIR/MTMR-app" "$BUILD_DIR/MTMR.app"
+}
+
 BUILD_DIR="$WORK_DIR/build"
-gh run download "$RUN_ID" --repo "$FORK_REPO" --dir "$BUILD_DIR"
-mv "$BUILD_DIR/MTMR-app" "$BUILD_DIR/MTMR.app"
+# Local build (about 30 s) unless the asset catalog or storyboard changed since the last CI build: those need Xcode.
+# MTMR_CI=1 forces the CI build.
+RES_SHA=$(gh run list --repo "$FORK_REPO" --workflow "$WORKFLOW" --status success --limit 1 --json headSha --jq '.[0].headSha' 2>/dev/null || true)
+if [ "${MTMR_CI:-0}" != 1 ] && [ -n "$RES_SHA" ] && [ -f "$APP_PATH/Contents/Resources/Assets.car" ] \
+   && git diff --quiet "$RES_SHA" HEAD -- MTMR/Assets.xcassets MTMR/Base.lproj 2>/dev/null; then
+  echo "==> Building locally..."
+  build_local
+else
+  echo "==> Asset catalog or storyboard changed (or MTMR_CI=1): building on CI..."
+  build_ci
+fi
 
 echo "==> Quitting running MTMR (by PID, not by name)..."
 PATTERN="MTMR.app/Contents/MacOS/MTMR"
@@ -173,14 +212,17 @@ else
 fi
 
 echo "==> Signing..."
+# A stable self-signed identity keeps MTMR's code requirement the same across builds, so macOS keeps its
+# Accessibility grant. Ad-hoc ("-") is the fallback; its requirement is the code hash, new on every build.
+SIGN_ID=$(security find-identity -p codesigning 2>/dev/null | awk '/"MTMR Local Signing"/{print $2; exit}')
 xattr -cr "$APP_PATH"
-if ! codesign --force --deep --sign - "$APP_PATH"; then
+if ! codesign --force --deep --sign "${SIGN_ID:--}" "$APP_PATH"; then
   # Last resort: the installed Sparkle signed and ran before, even when it was an older version.
   if [ -n "$APP_BACKUP" ] && [ -d "$OLD_SPARKLE" ]; then
     echo "    signing failed with the build's Sparkle.framework, retrying with the installed one ($OLD_V)..."
     rm -rf "$NEW_SPARKLE"
     cp -R "$OLD_SPARKLE" "$NEW_SPARKLE"
-    codesign --force --deep --sign - "$APP_PATH"
+    codesign --force --deep --sign "${SIGN_ID:--}" "$APP_PATH"
   else
     exit 1
   fi
@@ -200,8 +242,10 @@ fi
 #
 # Returns 0 = running, 1 = failed for another reason, 2 = Sparkle fixed, retry.
 attempt_launch_and_fix() {
-  tccutil reset AppleEvents "$BUNDLE_ID" > /dev/null 2>&1 || true
-  tccutil reset Accessibility "$BUNDLE_ID" > /dev/null 2>&1 || true
+  if [ -z "$SIGN_ID" ]; then   # an ad-hoc signature changes every build; the stable identity keeps the grant
+    tccutil reset AppleEvents "$BUNDLE_ID" > /dev/null 2>&1 || true
+    tccutil reset Accessibility "$BUNDLE_ID" > /dev/null 2>&1 || true
+  fi
   local marker="$WORK_DIR/launch-marker"
   touch "$marker"   # only crash reports written after this launch count
   open "$APP_PATH"
@@ -240,7 +284,7 @@ PY
     mv "$SPARKLE_VERSIONS/$CURRENT_LETTER" "$SPARKLE_VERSIONS/$NEEDED_LETTER"
     rm -f "$SPARKLE_VERSIONS/Current"
     ln -s "$NEEDED_LETTER" "$SPARKLE_VERSIONS/Current"
-    codesign --force --deep --sign - "$APP_PATH"
+    codesign --force --deep --sign "${SIGN_ID:--}" "$APP_PATH"
   fi
   return 2
 }
@@ -265,6 +309,8 @@ INSTALLED=1
 echo "==> Done. MTMR is running:"
 pgrep -fl "$PATTERN" || echo "    (it exited after the launch check; check crash logs)"
 
-echo ""
-echo "NOTE: TCC permissions were reset — you may see fresh Automation/Accessibility"
-echo "prompts next time an action that needs them runs. Approve them."
+if [ -z "$SIGN_ID" ]; then
+  echo ""
+  echo "NOTE: TCC permissions were reset — you may see fresh Automation/Accessibility"
+  echo "prompts next time an action that needs them runs. Approve them."
+fi

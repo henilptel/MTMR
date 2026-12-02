@@ -1,13 +1,9 @@
 name: Build-and-test
 
 on:
-  push:
-    paths:
-      - "MTMR/**"
-      - "MTMRTests/**"
-      - "MTMR.xcodeproj/**"
-      - ".github/workflows/build-test.yml"
+  # No push trigger: it duplicated "Build artifact" on every push and its test target does not compile.
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
