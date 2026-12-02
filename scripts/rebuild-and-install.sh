@@ -128,6 +128,23 @@ if [ -n "$REMAINING" ]; then
   exit 1
 fi
 
+# actions/upload-artifact flattens symlinks: Versions/Current and the framework's top-level entries arrive as real
+# copies, and codesign rejects that as an "ambiguous bundle format". Put the standard symlinks back.
+fix_framework_symlinks() {
+  local fw=$1 v e
+  [ -d "$fw/Versions" ] || return 0
+  v=$(ls "$fw/Versions" | grep -v '^Current$' | head -1)
+  [ -n "$v" ] || return 0
+  rm -rf "$fw/Versions/Current"
+  ln -s "$v" "$fw/Versions/Current"
+  for e in "$fw/Versions/$v"/*; do
+    [ -e "$e" ] || continue
+    [ "$(basename "$e")" = "_CodeSignature" ] && continue
+    rm -rf "$fw/$(basename "$e")"
+    ln -s "Versions/Current/$(basename "$e")" "$fw/$(basename "$e")"
+  done
+}
+
 sparkle_version() { /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$1/Resources/Info.plist" 2>/dev/null || true; }
 
 echo "==> Installing new build (previous app kept as a backup until the launch check passes)..."
@@ -148,13 +165,26 @@ if [ -n "$APP_BACKUP" ] && [ -d "$OLD_SPARKLE" ]; then
     rm -rf "$NEW_SPARKLE"
     cp -R "$OLD_SPARKLE" "$NEW_SPARKLE"
   else
-    echo "    keeping the build's Sparkle.framework (installed: '${OLD_V:-?}', build: '${NEW_V:-?}')"
+    echo "    keeping the build's Sparkle.framework (installed: '${OLD_V:-?}', build: '${NEW_V:-?}'), rebuilding its symlinks"
+    fix_framework_symlinks "$NEW_SPARKLE"
   fi
+else
+  fix_framework_symlinks "$NEW_SPARKLE"
 fi
 
 echo "==> Signing..."
 xattr -cr "$APP_PATH"
-codesign --force --deep --sign - "$APP_PATH"
+if ! codesign --force --deep --sign - "$APP_PATH"; then
+  # Last resort: the installed Sparkle signed and ran before, even when it was an older version.
+  if [ -n "$APP_BACKUP" ] && [ -d "$OLD_SPARKLE" ]; then
+    echo "    signing failed with the build's Sparkle.framework, retrying with the installed one ($OLD_V)..."
+    rm -rf "$NEW_SPARKLE"
+    cp -R "$OLD_SPARKLE" "$NEW_SPARKLE"
+    codesign --force --deep --sign - "$APP_PATH"
+  else
+    exit 1
+  fi
+fi
 
 # Auto-fix Sparkle.framework Versions/<letter> mismatch: launch, and if it
 # crashes specifically with "Library not loaded ... Sparkle.framework/Versions/X",
